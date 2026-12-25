@@ -68,7 +68,7 @@ const bounce = both(new THREE.HemisphereLight(new THREE.Color(0.50, 0.47, 0.44),
 
 // ------------------------------------------------------------------ actors
 const manager = new THREE.LoadingManager(), suit = new Suit(renderer, manager, low), ocean = new Ocean(renderer, { low, walkSpeed: 0.57 }), spray = new Spray({ low }), haze = new Haze(camera, { low }), sound = new Sound(); scene.add(suit.group, ocean.mesh, spray.mesh);
-{ const tl = new THREE.TextureLoader(manager), at = (p) => new URL(p, import.meta.url).href; shared.tSky.value = tl.load(at(low ? '../textures/sky/milky_way_4k.jpg' : '../textures/sky/milky_way_8k.jpg')); shared.tNoise.value = tl.load(at('../textures/sky/noise.png'));
+{ const tl = new THREE.TextureLoader(manager), at = (p) => new URL(p, import.meta.url).href; shared.tSky.value = tl.load(at(low ? '../textures/sky/milky_way_4k.jpg' : '../textures/sky/milky_way_8k.jpg')); shared.tNoise.value = tl.load(at('../textures/sky/noise.png')); shared.tCloud.value = tl.load(at('../textures/sky/clouds.jpg')); shared.tCloud.value.wrapS = THREE.MirroredRepeatWrapping;
   Object.assign(shared.tSky.value, { colorSpace: THREE.SRGBColorSpace, wrapS: THREE.MirroredRepeatWrapping, anisotropy: 4 }); Object.assign(shared.tNoise.value, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }); }
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: low ? 2 : 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) }));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.72, 1.05), bloomSize = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => bloomSize(w / (low ? 3 : 2), h / (low ? 3 : 2));
@@ -93,7 +93,8 @@ function apply(p) {
   const rise = out(seg(p, 0, 0.24)), open = io(seg(p, 0.15, 0.55)), fly = calm ? 0 : seg(p, 0.2, 1) ** 2.3, hw = 0.011 + (PORTAL.w - 0.011) * open, h = PORTAL.h * rise;
   shared.uPortal.value.set(hw, h, PORTAL.z, WATER_Y); shared.uPower.value = p > 0 ? Math.min(1, seg(p, 0, 0.04)) : 0;
   path.getPointAt(fly, camera.position); aim.lerpVectors(from, to, io(seg(fly, 0, 0.55)));
-  { const k = 1 - io(seg(p, 0.3, 0.8)), l = shared.uLook.value; camera.position.x += l.x * 0.62 * k; camera.position.y += l.y * 0.24 * k; l.z = calm ? 0 : io(seg(p, 0, 0.7)); } camera.lookAt(aim);      // leaning moves the camera itself round him; sky layers follow in light.js if (window.intro?.eye) { camera.position.fromArray(window.intro.eye); camera.lookAt(0, window.intro.eye[3] ?? 1, 0); } camera.updateMatrixWorld();
+  // leaning moves the camera itself round him; the sky layers follow in light.js
+  { const k = 1 - io(seg(p, 0.3, 0.8)), l = shared.uLook.value; camera.position.x += l.x * 0.62 * k; camera.position.y += l.y * 0.24 * k; l.z = calm ? 0 : io(seg(p, 0, 0.7)); } camera.lookAt(aim); if (window.intro?.eye) { camera.position.fromArray(window.intro.eye); camera.lookAt(0, window.intro.eye[3] ?? 1, 0); } camera.updateMatrixWorld();
   for (const l of halves) {
     l.visible = p > 0;                              // costs nothing until the portal is there
     const s = l.userData.side; l.width = hw; l.height = Math.max(h, 0.01); l.position.set(s * hw / 2, WATER_Y + h / 2, PORTAL.z); l.lookAt(l.position.x, l.position.y, 10);

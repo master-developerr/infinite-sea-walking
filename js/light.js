@@ -16,7 +16,7 @@ export const shared = {
   uDrift: { value: 0 }, uLook: { value: new THREE.Vector3() },   // parallax: where the viewer leans (x, y) and how far the scroll has lifted the sky (z)
                                          // clock of the universe, stands still for reduced motion
   uMeteor: { value: new THREE.Vector4(0, 9, 0, 9) }, uFlash: { value: 0 }, // shooting star: head and tail (azimuth, elevation), brightness
-  tSky: { value: null }, tNoise: { value: null },
+  tSky: { value: null }, tNoise: { value: null }, tCloud: { value: null },
   tSea: { value: null }, tWake: { value: null }, uFrac: { value: 0 },                 // water height fields written by ocean.js
   uLimbA: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uLimbB: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },  // his body as eight capsules, for shadows and occlusion
 };
@@ -58,7 +58,7 @@ export const WATER_GLSL = /* glsl */ `
 `;
 
 export const LIGHT_GLSL = /* glsl */ `
-  uniform float uTime, uPower, uHue, uFlow, uBeam, uDrift, uFlash; uniform vec3 uLook; uniform vec4 uPortal, uMeteor; uniform sampler2D tSky, tNoise;
+  uniform float uTime, uPower, uHue, uFlow, uBeam, uDrift, uFlash; uniform vec3 uLook; uniform vec4 uPortal, uMeteor; uniform sampler2D tSky, tNoise, tCloud;
   // perceptually even colour wheel (OKLCH -> linear sRGB)
   vec3 hue(float h) {
     float a = 6.2831853 * h; vec3 lab = vec3(0.72, 0.185 * cos(a), 0.185 * sin(a));
@@ -67,7 +67,7 @@ export const LIGHT_GLSL = /* glsl */ `
     return max(vec3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s), 0.0);
   }
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-  // painted Milky Way (tools/make_sky.py), 120 x 60 degrees straight ahead, hanging high above a bank of sea cloud
+  // painted Milky Way (tools/make_sky.py; clouds: tools/make_clouds.py), 120 x 60 degrees straight ahead, hanging high above a bank of sea cloud
   float gCloud = 0.0;                                            // how much cloud the last sample met
   vec3 sky(vec3 d, float lod) {
     float y = max(d.y, 0.0), az = atan(d.x, -d.z), el = asin(min(y, 1.0));
@@ -75,16 +75,20 @@ export const LIGHT_GLSL = /* glsl */ `
     vec2 p = vec2(az, el - 0.085) - vec2(0.08, 0.15); float turn = 0.13 * sin(uDrift * 0.043), ct = cos(turn), st = sin(turn); p = mat2(ct, st, -st, ct) * p + vec2(0.08 + 0.10 * sin(uDrift * 0.031), 0.15 + 0.012 * sin(uDrift * 0.05));
     vec2 u = vec2(p.x / 2.0943951 + 0.5, abs(p.y) / 1.0471976);
     // depth: bright gas hangs in front of dark dust, so it slides further when the viewer moves or the page scrolls
-    float deep = textureLod(tSky, u, 5.0).g; u += uLook.xy * (0.004 + 0.045 * deep); u.y = abs(u.y - uLook.z * (0.05 + 0.16 * deep)); vec2 eddy = texture2D(tNoise, u * vec2(2.4, 1.2) + uDrift * 0.0012).rg - 0.5; eddy = vec2(eddy.y, -eddy.x) * vec2(0.030, 0.060);
-    float a = fract(uDrift * 0.055), b = fract(a + 0.5); vec3 s = mix(textureLod(tSky, u + eddy * (a - 0.5), lod).rgb, textureLod(tSky, u + eddy * (b - 0.5), lod).rgb, abs(2.0 * a - 1.0)); s = s * (0.07 + 0.80 * s);
+    vec3 s = vec3(0.0); { float deep = textureLod(tSky, u, 5.0).g; u += uLook.xy * (0.004 + 0.045 * deep); u.y = abs(u.y - uLook.z * (0.05 + 0.16 * deep));
+    if (lod > 1.4) s = textureLod(tSky, u, lod).rgb; else {                           // blurred reflections do not need the streaming
+    vec2 eddy = texture2D(tNoise, u * vec2(2.4, 1.2) + uDrift * 0.0012).rg - 0.5; eddy = vec2(eddy.y, -eddy.x) * vec2(0.030, 0.060);
+    float a = fract(uDrift * 0.055), b = fract(a + 0.5); s = mix(textureLod(tSky, u + eddy * (a - 0.5), lod).rgb, textureLod(tSky, u + eddy * (b - 0.5), lod).rgb, abs(2.0 * a - 1.0)); } } s = s * (0.07 + 0.80 * s);
     s *= 1.0 - 0.72 * uPower * smoothstep(0.0, 1.2, uPortal.x);             // the eye adapts once the portal opens
     if (uFlash > 0.0) { vec2 h = uMeteor.xy, g = uMeteor.zw - h, q = vec2(az, el) - h; float k = clamp(dot(q, g) / max(dot(g, g), 1e-6), 0.0, 1.0), w = 0.00055 * (1.0 - 0.7 * k) * exp2(max(lod - 1.0, 0.0) * 0.8), d = length(q - g * k);
       s += uFlash * vec3(0.80, 0.92, 1.0) * ((1.0 - k) * (1.0 - k) * 2.6 * exp(-d * d / (w * w)) + 0.10 * exp(-dot(q, q) / 0.00006)); }
     // the cloud bank: long flat layers near the horizon, torn open higher up; nearest of all, so it shifts the most
-    vec2 w = vec2(az, el) + uLook.xy * 0.085; float n = texture2D(tNoise, vec2(w.x * 0.46 + uTime * 0.0011, w.y * 1.9)).r * 0.62 + texture2D(tNoise, vec2(w.x * 1.35 - uTime * 0.0016, w.y * 5.2 + 0.3)).g * 0.38, m = texture2D(tNoise, vec2(w.x * 0.7 + 0.4 + uTime * 0.0007, w.y * 3.1 + 0.6)).b;
-    gCloud = 1.0 - smoothstep(0.075, 0.235, el + (n - 0.5) * 0.34); float band = el - 0.052 + (m - 0.5) * 0.05;
-    vec3 cloud = mix(vec3(0.050, 0.051, 0.056), vec3(0.135, 0.118, 0.104), smoothstep(0.34, 0.68, n) * exp(-el * 3.0)) + vec3(0.150, 0.112, 0.082) * exp(-band * band * 900.0) * smoothstep(0.30, 0.62, m); cloud = mix(cloud, vec3(0.128, 0.120, 0.112), exp(-el * 42.0));
-    cloud *= mix(vec3(1.0), hue(az * 0.42 + uHue + 0.02) * 1.9, 0.12) * (1.0 - 0.45 * uPower * smoothstep(0.0, 1.2, uPortal.x));
+    // reflections on rough water (high lod) see it softer and further overhead
+    vec2 w = vec2(az + uLook.x * 0.085, el * (1.0 + 0.40 * uLook.y)); float rough = clamp((lod - 1.2) * 0.45, 0.0, 1.0); vec3 k = textureLod(tCloud, vec2(w.x / 2.0943951 + 0.5 + uTime * 0.0007, max(w.y, 0.002) / 0.5585), max(lod - 1.0, 0.0)).rgb;
+    float e = el - (k.r - 0.5) * 0.20 - (k.g - 0.5) * 0.10; gCloud = 1.0 - smoothstep(mix(0.055, -0.10, rough), mix(0.225, 0.62, rough), e);
+    vec3 cloud = mix(vec3(0.052, 0.054, 0.058), vec3(0.205, 0.178, 0.150), smoothstep(0.12, 0.90, k.g)) * (0.52 + 0.90 * exp(-el * 5.0)); cloud += vec3(0.105, 0.078, 0.055) * exp(-(el - 0.075) * (el - 0.075) * 420.0) * smoothstep(0.35, 0.85, k.g);
+    cloud = mix(cloud, vec3(0.185, 0.172, 0.155), exp(-el * 34.0));                  // everything drowns in sea mist at the horizon
+    cloud *= mix(vec3(1.0), hue(az * 0.42 + uHue + 0.02) * 1.9, 0.07) * (1.0 - 0.45 * uPower * smoothstep(0.0, 1.2, uPortal.x));
     return mix(s + vec3(0.0030, 0.0045, 0.0085), cloud, gCloud * 0.98);
   }
   // starlight falling through the haze in separate shafts, one of them on the astronaut

@@ -10,7 +10,8 @@
     "serve": "python -m http.server 5173 --bind 127.0.0.1 --directory .",
     "rig": "python tools/rig.py 1.3 explorer-a7-rigged.glb && python tools/rig.py 3.5 explorer-a7-rigged-light.glb && python tools/rig.py 6.0 explorer-a7-rigged-mirror.glb",
     "walk": "python tools/rig.py 1 walk explorer-a7-rigged.glb explorer-a7-rigged-light.glb",
-    "sky": "python tools/make_sky.py"
+    "sky": "python tools/make_sky.py",
+    "clouds": "python tools/make_clouds.py"
   },
   "dependencies": {
     "@gltf-transform/core": "^4.5.1",

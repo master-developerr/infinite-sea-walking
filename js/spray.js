@@ -39,7 +39,7 @@ export class Spray {
           float nv = clamp(dot(N, V), 0.0, 1.0), F = 0.03 + 0.97 * pow(1.0 - nv, 4.0), root = 1.0 - smoothstep(0.0, 0.13, vT); vec3 back = arriving(vW), fall = beam(vW);
           float moonlit = max(dot(N, MOON), 0.0); vec3 water = vec3(0.0090, 0.0275, 0.0530) * (0.7 + 2.0 * moonlit * moonlit + fall * 0.45) + vec3(0.012, 0.034, 0.050) * (0.15 + fall * 0.12 + back * 0.6), c = mix(water, around(reflect(-V, N), 2.5) * 1.25 + 0.012, F) + rope * (vec3(0.040, 0.054, 0.074) + around(refract(-V, N, 0.75), 3.0) * 0.6 + fall * 0.10 + back * 0.12) + sparkle(N, V, vW) * (0.05 + 0.20 * rope) + back * 0.05;
           // churned full of air it turns white, first at the torn rim, then everywhere
-          c = mix(c, vec3(0.47, 0.49, 0.48) * (0.34 + 0.40 * moonlit + 0.30 * f + fall * 0.16 + back * 0.45), clamp(0.30 + 0.45 * rope + vT * 2.2, 0.0, 0.90) * smoothstep(0.30, 0.55, texture2D(tNoise, vU * vec2(3.7, 1.9)).r + rope * 0.3));
+          c = mix(c, vec3(0.45, 0.475, 0.465) * (0.24 + 0.40 * moonlit + 0.30 * f + fall * 0.16 + back * 0.45), clamp(0.72 + 0.30 * rope + vT * 2.2, 0.0, 0.94));
           float o = a * clamp(0.62 + 0.35 * rope + 0.40 * F + 0.40 * root, 0.0, 0.97) * smoothstep(0.62, 0.42, vT); gl_FragColor = vec4(c * o, o); }`,
     }));
     s.setAttribute('aO', this.aO); this.sheet.frustumCulled = false; this.sheet.renderOrder = 6; this.mesh.add(this.sheet);

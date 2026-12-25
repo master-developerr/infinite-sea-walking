@@ -41,11 +41,11 @@ export class Ocean {
         const int N = ${n}; vec4 at(ivec2 p) { return texelFetch(tS, clamp(p, ivec2(0), ivec2(N - 1)), 0); }
         float vol(vec2 p, vec2 c) { vec2 d = (p - c) / vec2(0.088, 0.100); return 0.135 * exp(-dot(d, d) * 1.25); }
         void main() { ivec2 p = ivec2(gl_FragCoord.xy) + ivec2(0, int(uShift)); vec4 s = at(p);
-          vec4 mean = 0.2 * (at(p + ivec2(1, 0)) + at(p - ivec2(1, 0)) + at(p + ivec2(0, 1)) + at(p - ivec2(0, 1))) + 0.05 * (at(p + ivec2(1, 1)) + at(p + ivec2(-1, 1)) + at(p + ivec2(1, -1)) + at(p - ivec2(1, 1))); float avg = mean.r, foam = mix(s.b, mean.b, 0.05) * 0.9958;
+          vec4 mean = 0.2 * (at(p + ivec2(1, 0)) + at(p - ivec2(1, 0)) + at(p + ivec2(0, 1)) + at(p - ivec2(0, 1))) + 0.05 * (at(p + ivec2(1, 1)) + at(p + ivec2(-1, 1)) + at(p + ivec2(1, -1)) + at(p - ivec2(1, 1))); float avg = mean.r, foam = mix(s.b, mean.b, 0.10) * 0.9964;
           float vel = (s.g + (avg - s.r) * uC) * 0.9988, h = (mix(s.r, avg, 0.030) + vel) * 0.9998;   // a little viscosity keeps the waves round and heavy
           vec2 w = (gl_FragCoord.xy / float(N) - 0.5) * ${REGION.toFixed(1)};
-          for (int i = 0; i < 2; i++) { h += vol(w, uLegs[i].xy) - vol(w, uLegs[i].zw); vec2 d = w - uLegs[i].xy; foam += 0.030 * smoothstep(0.9, 2.4, length(uLegs[i].xy - uLegs[i].zw) * 120.0) * exp(-dot(d, d) * 55.0); }
-          for (int i = 0; i < ${PER}; i++) { vec2 d = w - uDrops[i].xy; float r = dot(d, d) / max(uDrops[i].w * uDrops[i].w, 1e-6); h -= uDrops[i].z * (1.0 - r) * exp(-r); foam += uDrops[i].z * 9.0 * exp(-r * 1.2); }
+          for (int i = 0; i < 2; i++) { h += vol(w, uLegs[i].xy) - vol(w, uLegs[i].zw); vec2 d = w - uLegs[i].xy; foam += 0.036 * smoothstep(0.8, 2.2, length(uLegs[i].xy - uLegs[i].zw) * 120.0) * exp(-dot(d, d) * 26.0); }
+          for (int i = 0; i < ${PER}; i++) { vec2 d = w - uDrops[i].xy; float r = dot(d, d) / max(uDrops[i].w * uDrops[i].w, 1e-6); h -= uDrops[i].z * (1.0 - r) * exp(-r); foam += uDrops[i].z * 11.0 * exp(-r * 0.7); }
           vec2 e = smoothstep(0.0, 0.08, 0.5 - abs(gl_FragCoord.xy / float(N) - 0.5)); h *= mix(0.94, 1.0, e.x * e.y);
           gl_FragColor = vec4(clamp(h, -0.3, 0.3), vel, min(foam, 1.3), 1.0); }`,
     });
@@ -63,7 +63,7 @@ export class Ocean {
         void main() {
           vec3 V = cameraPosition - vP; float dist = length(V), r = length(vP.xz); V /= dist; vec2 q = vP.xz + vec2(0.0, uFlow);
           vec4 s0 = texture2D(tSea, q / ${TILE.toFixed(1)}), s1 = texture2D(tSea, R1 * q / 5.3), s2 = texture2D(tSea, R2 * q / 1.7), s3 = texture2D(tSea, R1 * q.yx / 0.62 + uTime * 0.013); vec3 sw = swell(vP.xz);
-          float calm = mix(1.0, 0.55, smoothstep(30.0, 160.0, dist)); vec2 g = (s0.yz + 0.62 * (s1.yz * R1) + 0.55 * (s2.yz * R2) + 0.42 * (1.0 - smoothstep(4.0, 14.0, dist)) * s3.zy) * calm + sw.yz;
+          float calm = mix(1.0, 0.55, smoothstep(30.0, 160.0, dist)); vec2 g = (s0.yz + 0.62 * (s1.yz * R1) + 0.42 * (s2.yz * R2) + 0.30 * (1.0 - smoothstep(4.0, 14.0, dist)) * s3.zy) * calm + sw.yz;
           float lost = max(s0.w - dot(s0.yz, s0.yz), 0.0) + 0.5 * max(s1.w - dot(s1.yz, s1.yz), 0.0);        // slope hidden by distance becomes blur
           vec2 u = wakeUv(vP.xz), e = vec2(1.0 / ${n.toFixed(1)}, 0.0), k = smoothstep(vec2(0.5), vec2(0.40), abs(u - 0.5)); float near = k.x * k.y, wk = 0.0, lift = 0.0, foam = 0.0;
           if (near > 0.0) { vec2 w = vec2(texture2D(tWake, u + e.xy).r - texture2D(tWake, u - e.xy).r, texture2D(tWake, u + e.yx).r - texture2D(tWake, u - e.yx).r) * ${(n / REGION / 2).toFixed(4)};
@@ -94,8 +94,10 @@ export class Ocean {
 
           c = mix(c, refl, F * mix(0.75, 1.0, contact)); c += lit * 0.035 * smoothstep(0.03, 0.5, wk) + fall * (0.10 * pow(max(dot(R, BEAM), 0.0), 40.0) + 3.0 * pow(max(dot(R, BEAM), 0.0), 900.0));
           // white water: a lace of bubbles, solid where it was just churned, breaking into strands as it thins
-          if (foam > 0.02) { float a = min(foam, 1.0); vec2 fq = q + g * 0.06; float lace = texture2D(tNoise, fq * 0.83).b * 0.30 + texture2D(tNoise, fq * 2.7 + 0.2).r * 0.40 + texture2D(tNoise, fq * 8.1 + 0.6).g * 0.30, m = smoothstep(0.74 - 0.46 * a, 0.86 - 0.36 * a, lace);
-            c = mix(c, vec3(0.47, 0.49, 0.48) * (0.20 + 0.42 * moon * mix(0.5, 1.0, shade) + 0.45 * lace + fall * 0.16 + lit * 0.7) * mix(0.7, 1.0, contact), m * 0.92); }
+          if (foam > 0.015) { float a = min(foam, 1.0); vec2 fq = q + g * 0.09 + (texture2D(tNoise, q * 1.3).rg - 0.5) * 0.10; float big = texture2D(tNoise, fq * 1.1 + 0.4).b, lace = big * 0.22 + texture2D(tNoise, fq * 4.3 + 0.2).r * 0.36 + texture2D(tNoise, fq * 11.0 + 0.6).g * 0.42;
+            float strands = smoothstep(0.66 - 0.34 * a, 0.90 - 0.24 * a, lace); vec3 light = 0.16 + 0.36 * moon * mix(0.5, 1.0, shade) + 0.55 * lace * lace + fall * 0.14 + lit * 0.7;
+            c = mix(c, vec3(0.115, 0.165, 0.165) * light, smoothstep(0.0, 0.8, a) * 0.55);      // air trapped below the surface: milky green
+            c = mix(c, vec3(0.45, 0.475, 0.465) * light * mix(0.75, 1.0, contact), strands * 0.86); }
           if (dist > 18.0) { vec3 air = sky(normalize(vec3(-V.x, max(-V.y, 0.0) + 0.006, -V.z)), 4.0); c = mix(c, air, 0.90 * (1.0 - exp(-(dist - 18.0) * 0.0075))); }
           // beyond the portal we look at the water through its light
           float behind = uPortal.z - vP.z; vec3 beam = portal(cameraPosition, -V, 0.004); if (behind > 0.0) { c = c * (1.0 - gCore) + beam * mix(mix(F, 1.0, smoothstep(0.0, 9.0, behind)), 1.0, gCore); }
