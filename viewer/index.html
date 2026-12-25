@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explorer A7</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #05070b; overflow: hidden; }
+  canvas { display: block; opacity: 0; transition: opacity .8s ease-out; cursor: grab; touch-action: none; }
+  canvas:active { cursor: grabbing; }
+  .ready canvas { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { canvas { transition: none; } }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/examples/jsm/" } }</script>
+</head>
+<body>
+<script type="module" src="./suit.js"></script>
+</body>
+</html>

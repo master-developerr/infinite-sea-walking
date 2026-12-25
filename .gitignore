@@ -1,0 +1,11 @@
+node_modules/
+node_cache/
+backup/
+reference/
+.claude/
+__pycache__/
+# lossless masters, rebuilt by tools/make_textures.py
+textures/4k/
+# local test helpers
+tools/_*
+.impeccable/
