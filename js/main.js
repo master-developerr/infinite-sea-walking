@@ -9,7 +9,7 @@ import { LIGHT_GLSL, PORTAL, WATER_Y, shared } from './light.js';
 import { Ocean } from './ocean.js';
 import { Suit } from './suit.js';
 import { Haze } from './haze.js';
-import { Spray } from './spray.js';
+import { Splash } from './splash.js';
 import { Sound } from './sound.js';
 
 const FLIGHT = 5.4;                             // seconds from first scroll to white
@@ -67,7 +67,7 @@ const halves = [-1, 1].map((s) => { const l = both(new THREE.RectAreaLight(0xfff
 const bounce = both(new THREE.HemisphereLight(new THREE.Color(0.50, 0.47, 0.44), 0x05080d, 1));
 
 // ------------------------------------------------------------------ actors
-const manager = new THREE.LoadingManager(), suit = new Suit(renderer, manager, low), ocean = new Ocean(renderer, { low, walkSpeed: 0.57 }), spray = new Spray({ low }), haze = new Haze(camera, { low }), sound = new Sound(); scene.add(suit.group, ocean.mesh, spray.mesh);
+const manager = new THREE.LoadingManager(), suit = new Suit(renderer, manager, low), ocean = new Ocean(renderer, { low, walkSpeed: 0.57 }), splash = new Splash({ low, flow: 0.57 }), haze = new Haze(camera, { low }), sound = new Sound(); scene.add(suit.group, ocean.mesh, splash.mesh);
 { const tl = new THREE.TextureLoader(manager), at = (p) => new URL(p, import.meta.url).href; shared.tSky.value = tl.load(at(low ? '../textures/sky/milky_way_4k.jpg' : '../textures/sky/milky_way_8k.jpg')); shared.tNoise.value = tl.load(at('../textures/sky/noise.png')); shared.tCloud.value = tl.load(at('../textures/sky/clouds.jpg')); shared.tCloud.value.wrapS = THREE.MirroredRepeatWrapping;
   Object.assign(shared.tSky.value, { colorSpace: THREE.SRGBColorSpace, wrapS: THREE.MirroredRepeatWrapping, anisotropy: 4 }); Object.assign(shared.tNoise.value, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }); }
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: low ? 2 : 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) }));
@@ -80,7 +80,7 @@ const final = new OutputPass(); final.material.fragmentShader = final.material.f
 const best = () => low ? Math.min(devicePixelRatio, 1.25) : Math.min(Math.max(devicePixelRatio, 1.5), 3, 3840 / Math.max(innerWidth, innerHeight)); let scale = 1;
 function resize() {
   const w = innerWidth, h = innerHeight, r = best() * scale; camera.aspect = w / h; camera.fov = camera.aspect < 0.75 ? 36 : 30; camera.updateProjectionMatrix();
-  renderer.setPixelRatio(r); renderer.setSize(w, h, false); composer.setPixelRatio(r); composer.setSize(w, h); const m = low ? 0.4 : 0.6; spray.uPx.value = 2 * Math.tan(camera.fov * Math.PI / 360) / (h * r); ocean.mirror.setSize(Math.round(w * r * m), Math.round(h * r * m));
+  renderer.setPixelRatio(r); renderer.setSize(w, h, false); composer.setPixelRatio(r); composer.setSize(w, h); const m = low ? 0.4 : 0.6; splash.setSize(w * r, h * r); splash.uPx.value = 2 * Math.tan(camera.fov * Math.PI / 360) / (h * r); ocean.mirror.setSize(Math.round(w * r * m), Math.round(h * r * m));
 }
 addEventListener('resize', resize); resize();
 
@@ -139,12 +139,11 @@ if (!calm) {
 function parallax(dt) { if (calm) return; const l = shared.uLook.value, t = shared.uTime.value, k = 1 - Math.exp(-dt * 2.6); l.x += (lean.x * 0.8 + 0.28 * Math.sin(t * 0.23) - l.x) * k; l.y += (lean.y * 0.8 + 0.22 * Math.sin(t * 0.17 + 1) - l.y) * k; }
 function advance(dt) { heavens(dt); parallax(dt); shared.uTime.value += dt; shared.uHue.value += dt * 0.012; 
   const hits = suit.update(dt), line = suit.waterline(), flow = ocean.speed; if (dt > 0) legs = line.map((l, i) => { const o = legs[i]; let vx = (l.x - (o?.x ?? l.x)) / dt, vz = (l.y - (o?.z ?? l.y)) / dt + flow, k = Math.min(1, 3.2 / Math.hypot(vx, vz)); vx *= k; vz *= k; return { x: l.x, y: ocean.heightAt(l.x, l.y), z: l.y, vx, vz, speed: Math.hypot(vx, vz) }; });
-  // the weight of each footfall sends a broad ring outwards
-  for (const s of hits) { const f = 0.75 + 0.25 * Math.random(); sound.footfall(s, f); spray.plunge(legs[s], f); for (let i = 0; i < 14; i++) ocean.drops.unshift([line[s].x, line[s].y + 0.05, 0.0085 * f * Math.sin((i + 0.5) / 14 * Math.PI), 0.26]); }
-  spray.update(dt, legs, flow); ocean.drops.unshift(...spray.landed); if (ocean.drops.length > 90) ocean.drops.length = 90; ocean.update(dt, line); haze.body(suit.root);
+  for (const f of hits) sound.footfall(f, 0.75 + 0.25 * Math.random());
+  splash.update(dt, suit, (x, z) => ocean.heightAt(x, z)); ocean.update(dt, splash); haze.body(suit.root);
   const pulse = 0.86 + 0.14 * Math.sin(shared.uTime.value * 1.9); for (const k of ['glow', 'glowpack']) suit.M[k].color.copy(suit.M[k].userData.full).multiplyScalar(pulse);
 }
-function draw() { ocean.reflect(scene, camera); composer.render(); }
+function draw() { splash.render(renderer, camera); ocean.reflect(scene, camera); composer.render(); }
 function frame(now) {
   const raw = now - last, dt = Math.min(raw / 1000, 0.05); last = now;
   if (progress !== goal) { progress = THREE.MathUtils.clamp(progress + Math.sign(goal - progress) * dt / (calm ? 1.2 : FLIGHT), 0, 1); }
@@ -161,7 +160,7 @@ function frame(now) {
 
 const LIGHT = '../models/explorer-a7-rigged-light.glb', FULL = '../models/explorer-a7-rigged.glb';
 await Promise.all([suit.load(LIGHT, manager, '../models/explorer-a7-rigged-mirror.glb'), new Promise((r) => { manager.onLoad = r; })]);
-ocean.speed = suit.speed; surroundings(); apply(0); for (let i = 0; i < 60; i++) advance(1 / 30); for (const p of [0.02, 0]) { apply(p); await renderer.compileAsync(scene, camera); draw(); }   // settle the wake, warm the shaders
+ocean.speed = splash.opt.flow = suit.speed; surroundings(); apply(0); splash.hold = true; for (let i = 0; i < 60; i++) advance(1 / 30); await splash.settle(); advance(1 / 60); for (const p of [0.02, 0]) { apply(p); await renderer.compileAsync(scene, camera); draw(); }   // settle the wake, warm the shaders
 ready = true; document.documentElement.dataset.intro = 'ready'; renderer.setAnimationLoop(frame);
 if (!low) suit.load(FULL);
-window.intro = { go, gpu, low, info: () => ({ fps: Math.round(1000 / slow), scale, ratio: renderer.getPixelRatio(), progress }), hold(p, steps = 0) { renderer.setAnimationLoop(null); progress = goal = p; for (let i = 0; i < steps; i++) { apply(p); advance(1 / 60); } apply(p); draw(); }, run() { last = performance.now(); renderer.setAnimationLoop(frame); }, scene, camera, renderer, composer, suit, ocean, haze, spray, sound, shared, meteor, lean, legs: () => legs };
+window.intro = { go, gpu, low, info: () => ({ fps: Math.round(1000 / slow), scale, ratio: renderer.getPixelRatio(), progress }), hold(p, steps = 0) { renderer.setAnimationLoop(null); progress = goal = p; splash.sync = true; for (let i = 0; i < steps; i++) { apply(p); advance(1 / 60); } apply(p); draw(); }, run() { splash.sync = false; last = performance.now(); renderer.setAnimationLoop(frame); }, scene, camera, renderer, composer, suit, ocean, haze, splash, sound, shared, meteor, lean, legs: () => legs };

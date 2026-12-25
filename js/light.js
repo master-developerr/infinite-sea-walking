@@ -36,8 +36,8 @@ export const WATER_GLSL = /* glsl */ `
     vec3 o = vec3(0.0); float r = length(p); vec2 q = p + vec2(0.0, uFlow);
     ${SWELL.map(([x, z, l, a, h], i) => `ridge(o, q, vec2(${x.toFixed(3)}, ${z.toFixed(3)}), ${l.toFixed(1)}, ${a.toFixed(3)} * (1.0 - smoothstep(${[50, 30, 16][i].toFixed(1)}, ${[190, 110, 60][i].toFixed(1)}, r)), ${h.toFixed(2)});`).join(' ')}
     return o; }
-  float waterY(vec2 p) { float f = exp(-length(p) * 0.030); vec2 q = p + vec2(0.0, uFlow); float y = ${WATER_Y.toFixed(3)} + swell(p).x + f * (textureLod(tSea, q / ${WAKE.tile.toFixed(1)}, 1.0).r + 0.30 * textureLod(tSea, R1 * q / 5.3, 1.5).r);
-    vec2 u = wakeUv(p); if (all(lessThan(abs(u - 0.5), vec2(0.5)))) { vec2 c = vec2(${(0.05 / WAKE.size).toFixed(5)}, -${(0.05 / WAKE.size).toFixed(5)}); y += 0.25 * (textureLod(tWake, u + c.xx, 0.0).r + textureLod(tWake, u + c.xy, 0.0).r + textureLod(tWake, u + c.yx, 0.0).r + textureLod(tWake, u + c.yy, 0.0).r); } return y; }
+  float seaY(vec2 p) { float f = exp(-length(p) * 0.030); vec2 q = p + vec2(0.0, uFlow); return ${WATER_Y.toFixed(3)} + swell(p).x + f * (textureLod(tSea, q / ${WAKE.tile.toFixed(1)}, 1.0).r + 0.30 * textureLod(tSea, R1 * q / 5.3, 1.5).r); }      // wind and swell only
+  float waterY(vec2 p) { float y = seaY(p); vec2 u = wakeUv(p); if (all(lessThan(abs(u - 0.5), vec2(0.5)))) { vec2 c = vec2(${(0.05 / WAKE.size).toFixed(5)}, -${(0.05 / WAKE.size).toFixed(5)}); y += 0.25 * (textureLod(tWake, u + c.xx, 0.0).r + textureLod(tWake, u + c.xy, 0.0).r + textureLod(tWake, u + c.yx, 0.0).r + textureLod(tWake, u + c.yy, 0.0).r); } return y; }
   // light focused by the moving surface: bright where the ripples bend neighbouring rays onto the same spot
   float net(vec2 p, float f) { vec2 e = vec2(0.006, 0.0); vec2 x = textureLod(tSea, p + e.xy, 0.0).yz - textureLod(tSea, p - e.xy, 0.0).yz, z = textureLod(tSea, p + e.yx, 0.0).yz - textureLod(tSea, p - e.yx, 0.0).yz; x *= f / 0.012; z *= f / 0.012;
     return min(1.0 / (abs((1.0 - x.x) * (1.0 - z.y) - x.y * z.x) + 0.10), 6.0); }

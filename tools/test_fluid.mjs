@@ -1,0 +1,16 @@
+// Checks the water solver without a browser: node tools/test_fluid.mjs [cell size] [steps per second]
+import { FluidCore } from '../js/fluid-core.js';
+// 0.045 is the light version (integrated graphics, phones), 0.04 the full one
+const h = +(process.argv[2] ?? 0.045), F = new FluidCore(h > 0.042 ? { h, sx: 1.17, sz: 1.575, sy: 0.8, z0: -0.86, x0: -0.585, depth: 0.2025 } : { h, sx: 1.4, sz: 1.8, z0: -0.98, x0: -0.7, depth: 0.24 }), dt = 1 / +(process.argv[3] ?? 60), max = (a) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+const report = (name, ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${text}`); if (!ok) process.exitCode = 1; };
+console.log(`cell ${h} m, ${F.n} particles, grid ${F.nx}x${F.ny}x${F.nz}`);
+for (let i = 0; i < 3 / dt; i++) F.step(dt);
+const bias = F.H.reduce((s, v) => s + v, 0) / F.H.length, rough = max(F.H.map((v) => v - bias)); report('calm sea stays flat', rough < 0.012, `mean ${(bias * 100).toFixed(2)} cm, largest bump ${(rough * 100).toFixed(2)} cm, airborne ${F.air.reduce((s, v) => s + (v > 0), 0)}`);
+// two shins and boots, swinging like a slow wade
+const leg = (t, side) => { const T = 1.25, p = ((t / T + (side ? 0.5 : 0)) % 1 + 1) % 1, st = 0.6, s = (q) => q * q * (3 - 2 * q); const z = p < st ? 0.36 - 0.72 * p / st : -0.36 + 0.72 * s((p - st) / (1 - st)), lift = p < st ? 0 : 0.20 * Math.sin((p - st) / (1 - st) * Math.PI); return [side ? 0.12 : -0.12, lift, z]; };
+const caps = (t) => { const L = []; for (const s of [0, 1]) { const [x, y, z] = leg(t, s), [X, Y, Z] = leg(t - dt, s), v = [(x - X) / dt, (y - Y) / dt, (z - Z) / dt + F.flow], bx = x - F.x0, by = y - 0.40 + F.depth, bz = z - F.z0; L.push(bx, by + 0.10, bz, bx, by + 0.52, bz + 0.05, 0.085, 0.095, ...v, ...v, bx, by + 0.05, bz - 0.05, bx, by + 0.04, bz + 0.17, 0.07, 0.06, ...v, ...v); } return L; };
+let top = 0, wave = 0, air = 0, steps = Math.round(8 / dt), warm = Math.round(1.2 / dt), ms = 0, worst = 0; const best = [];
+for (let i = 0; i < steps; i++) { F.bodies(caps(i * dt)); const a = performance.now(); F.step(dt); const e = performance.now() - a; ms += e; worst = Math.max(worst, e); let m = 0, n = 0; for (let p = 0; p < F.n; p++) if (F.air[p] > 0) { n++; m = Math.max(m, F.y[p] - F.calm); } if (i > warm) { top = Math.max(top, m); air = Math.max(air, n); wave = Math.max(wave, max(F.H)); } if (i % Math.round(0.7 / dt) === 0) best.push(`${n}/${(m * 100).toFixed(0)}cm/${(max(F.H) * 100).toFixed(0)}cm`); }
+report('nothing breaks', [F.x, F.y, F.z, F.a, F.b, F.c, F.H].every((a) => a.every(Number.isFinite)), 'all numbers finite'); report('legs make waves', wave > 0.02 && wave < 0.35, `highest wave ${(wave * 100).toFixed(1)} cm`); report('legs make a splash', air > 100 && top > 0.10, `up to ${air} particles in the air, highest ${(top * 100).toFixed(0)} cm`);
+console.log('airborne/top/wave:', best.join('  ')); console.log(`time per step ${(ms / steps).toFixed(1)} ms, worst ${worst.toFixed(1)} ms`);
+F.bodies([]); for (let i = 0; i < 4 / dt; i++) F.step(dt); const b2 = F.H.reduce((s, v) => s + v, 0) / F.H.length, r2 = max(F.H.map((v) => v - b2)), rms = Math.sqrt(F.H.reduce((s, v) => s + (v - b2) ** 2, 0) / F.H.length); report('settles again', rms < 0.01, `mean ${(b2 * 100).toFixed(2)} cm, average unevenness ${(rms * 100).toFixed(2)} cm, largest single column ${(r2 * 100).toFixed(2)} cm`);

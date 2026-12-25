@@ -137,6 +137,12 @@ export class Suit {
   }
   // returns the feet that touched down during this step: 0 left, 1 right
   update(dt) { const a = this.action.time; this.mixer.update(dt); this.group.updateMatrixWorld(true); const b = this.action.time; return this.steps.filter(([t]) => (b >= a ? t > a && t <= b : t > a || t <= b)).map((s) => s[1]); }
+  // where his knees, ankles and toes will be `ahead` seconds from now, and how fast they will move: the walk is known, so nothing has to be guessed
+  peek(ahead) {
+    this.joints ??= new Map(); let J = this.joints.get(this.root); if (!J) this.joints.set(this.root, J = ['L', 'R'].map((s) => ['Shin', 'Foot', 'Toe'].map((n) => this.root.getObjectByName(n + s))));
+    const now = this.action.time, D = this.action.getClip().duration, at = (t) => { this.action.time = (now + t) % D; this.mixer.update(0); this.group.updateMatrixWorld(true); return J.map((l) => l.map((b) => { const e = b.matrixWorld.elements; return [e[12], e[13], e[14]]; })); };
+    const a = at(ahead), b = at(ahead + 0.012); at(0); return a.map((l, s) => l.map((p, i) => [p, p.map((v, k) => (b[s][i][k] - v) / 0.012)]));
+  }
   // where each shin crosses the water surface
   waterline() {
     const a = new THREE.Vector3(), b = new THREE.Vector3();
